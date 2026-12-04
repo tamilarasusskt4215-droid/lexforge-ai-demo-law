@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LexForge AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+body{background:#0b1530;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px}
+.btn{background:#2563eb;color:#fff;padding:8px 14px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer}
+.btn:hover{background:#1d4ed8}
+.btn2{background:#e2e8f0;color:#0f172a;padding:8px 14px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer}
+.in{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:14px;background:#fff}
+.lbl{font-size:13px;font-weight:600;color:#334155;display:block;margin-bottom:4px}
+.err{color:#b91c1c;font-size:12px;margin-top:2px}
+.tag{display:inline-block;background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.navbtn{color:#cbd5e1;padding:8px 10px;border-radius:8px;font-size:14px;text-align:left;white-space:nowrap}
+.navbtn:hover{background:#1e2a4a}
+.navon{background:#2563eb;color:#fff}
+th{text-align:left;font-size:12px;color:#475569;padding:8px;border-bottom:1px solid #e2e8f0}
+td{font-size:13px;padding:8px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+@media print{.noprint{display:none!important}body{background:#fff}.card{box-shadow:none;border:1px solid #ddd}aside{display:none!important}}
+</style>
+</head>
+<body class="text-slate-800">
+<div class="flex min-h-screen flex-col md:flex-row">
+  <aside class="noprint md:w-60 bg-[#0b1530] text-slate-200 p-4 md:min-h-screen">
+    <div class="text-xl font-bold text-white">LexForge<span class="text-blue-400"> AI</span></div>
+    <div class="text-xs text-slate-400 mb-4">Where Global Regulations Meet Intelligent Engineering.</div>
+    <nav id="nav" class="flex md:flex-col gap-1 overflow-x-auto"></nav>
+    <div class="mt-6 text-[11px] text-amber-300">DEMO MODE: no backend or AI API is connected. All analysis runs locally on hypothetical demo clauses.</div>
+  </aside>
+  <main id="main" class="flex-1 p-4 md:p-8 min-h-screen"></main>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DISC='LexForge AI generates compliance-engineering drafts and technical recommendations. It does not constitute formal legal counsel.';
+const HYP='<span class="tag">HYPOTHETICAL DEMO</span>';
+const DEMOTAG='<span class="tag">DEMO DATA</span>';
+const SEVO={High:3,Medium:2,Low:1,Info:0};
+const NAV=[['dash','Executive Dashboard'],['new','New Regulatory Analysis'],['kb','Legal Knowledge Base'],['agents','AI Agent Workspace'],['matrix','Conflict Intelligence Matrix'],['arch','Compliance Architecture'],['sim','Amendment Simulator'],['rep','Compliance Reports'],['set','Settings']];
+
+const DOCS0=[
+ {id:'DEMO-A',name:'DEMO Data Sovereignty Code (Alpha)',juris:'Jurisdiction Alpha (DEMO)',clauses:[
+  {ref:'DEMO-A §4.2',topic:'localisation',text:'Personal data of residents shall be stored exclusively within the territory of Jurisdiction Alpha.'},
+  {ref:'DEMO-A §4.5',topic:'transfer',text:'Any transfer of personal data outside Jurisdiction Alpha requires prior written authorisation of the Data Authority.'},
+  {ref:'DEMO-A §9.1',topic:'erasure',text:'A data subject may request erasure of personal data without undue delay.'},
+  {ref:'DEMO-A §9.3',topic:'breach',text:'The controller shall notify the Data Authority of a personal data breach within 72 hours of becoming aware of it.'}]},
+ {id:'DEMO-B',name:'DEMO Cross-Border Audit Regulation (Beta)',juris:'Jurisdiction Beta (DEMO)',clauses:[
+  {ref:'DEMO-B §2.4',topic:'audit',text:'Authorised auditors of Jurisdiction Beta shall have access to processing records held by a controller, wherever those records are located.'},
+  {ref:'DEMO-B §6.2',topic:'minimisation',text:'Controllers shall limit the personal data they collect to what is necessary for the stated purpose.'},
+  {ref:'DEMO-B §8.1',topic:'erasure',text:'Data subjects may request erasure of their personal data, and controllers shall comply within 30 days.'},
+  {ref:'DEMO-B §8.4',topic:'breach',text:'Controllers shall report personal data breaches to the Beta Authority within 48 hours.'}]},
+ {id:'DEMO-G',name:'DEMO Public Sector Data Act (Gamma)',juris:'Jurisdiction Gamma (DEMO)',clauses:[
+  {ref:'DEMO-G §3.1',topic:'thirdparty',text:'Personal data may be processed by a third party only under a written contract that binds the third party to the controller\'s instructions.'},
+  {ref:'DEMO-G §5.3',topic:'retention',text:'Records of processing activities shall be retained for five years.'}]}
+];
+
+const DEMO_FORM={name:'Cross-Border Audit Access Console (DEMO)',desc:'Stores customer account records in a regional data centre and gives authorised external auditors read-only access to processing logs held in another jurisdiction.',ind:'Cloud infrastructure (fictional company: Nimbus Cloud Ltd)',jur:['A','B'],data:'Customer account data, access logs',proc:'Storage, audit log review',cross:'yes',third:'yes'};
+
+const S={view:'dash',docs:JSON.parse(JSON.stringify(DOCS0)),kDoc:null,kSel:null,kq:'',kmsg:'',
+ form:{},errs:{},an:null,log:[],mq:'',mSev:'all',mSort:'severity',mDetail:null,
+ sim:{ref:'DEMO-A §4.2',text:'Personal data of residents may be stored within Jurisdiction Alpha or in any approved region.'},simRes:null,
+ archOk:true,mJur:'all'};
+
+const ALL=()=>S.docs.flatMap(d=>d.clauses.map(c=>({...c,doc:d.id,juris:d.juris,docName:d.name})));
+const T=ref=>{const c=ALL().find(x=>x.ref===ref);return c?c.text:'(clause not found)'};
+const log=m=>S.log.unshift(new Date().toLocaleTimeString()+' — '+m);
+
+function analyze(f){
+  const A=f.jur.includes('A'),B=f.jur.includes('B'),G=f.jur.includes('G'),o=[];
+  if(A&&B){
+    if(f.third==='yes'||/audit|access/i.test(f.proc+' '+f.desc)) o.push({id:'C-001',a:'Alpha',b:'Beta',refs:['DEMO-A §4.2','DEMO-B §2.4'],type:'Apparent tension (requires legal review)',sev:'High',status:'UNVERIFIED',
+      expl:'Alpha requires resident personal data to be stored only inside its territory. Beta requires authorised auditors to reach processing records wherever they are held. The demo texts do not settle whether remote audit access counts as storage or transfer outside Alpha.',
+      ev:'Both clauses retrieved from demo documents. Legal determination: INSUFFICIENT LEGAL EVIDENCE.',
+      wa:'Keep primary storage in Alpha. Give auditors read-only, logged, time-limited access through an in-jurisdiction gateway. Do not replicate records outside Alpha. Obtain a legal opinion before go-live.'});
+    if(f.cross==='yes') o.push({id:'C-002',a:'Alpha',b:'Beta',refs:['DEMO-A §4.5','DEMO-B §2.4'],type:'Procedural prerequisite',sev:'Medium',status:'UNVERIFIED',
+      expl:'A transfer out of Alpha requires prior written authorisation. Beta audit access may trigger this prerequisite depending on how "transfer" applies.',
+      ev:'Clause text retrieved. Applicability depends on a definition not present in the demo texts.',
+      wa:'Add an authorisation-check step to the audit workflow and record the authorisation reference in audit logs.'});
+    o.push({id:'C-003',a:'Alpha',b:'Beta',refs:['DEMO-A §9.3','DEMO-B §8.4'],type:'Ordinary regulatory difference (not a direct conflict)',sev:'Info',status:'NOT A CONFLICT',
+      expl:'Both clauses set breach notification deadlines (72 hours and 48 hours). Meeting the shorter deadline satisfies both.',
+      ev:'Both clauses retrieved.',wa:'Apply the 48-hour deadline in both jurisdictions. The breach notification duty is preserved, not modified.'});
+  }
+  if(G&&f.third==='yes') o.push({id:'C-004',a:'Gamma',b:'—',refs:['DEMO-G §3.1'],type:'Ordinary regulatory difference (not a direct conflict)',sev:'Info',status:'NOT A CONFLICT',
+      expl:'Third-party processing must be governed by a written contract. This is a documentation requirement, not an incompatible obligation.',
+      ev:'Clause text retrieved.',wa:'Execute a data processing agreement with each third-party auditor or vendor.'});
+  return o.sort((x,y)=>SEVO[y.sev]-SEVO[x.sev]);
+}
+
+function readForm(){
+  const v=id=>$(id).value.trim();
+  return {name:v('f-name'),desc:v('f-desc'),ind:v('f-ind'),jur:[...document.querySelectorAll('.jur:checked')].map(x=>x.value),data:v('f-data'),proc:v('f-proc'),cross:v('f-cross'),third:v('f-third')};
+}
+function validate(f){
+  const e={};
+  if(f.name.length<3)e.name='At least 3 characters required.';
+  if(f.desc.length<20)e.desc='At least 20 characters required.';
+  if(!f.ind)e.ind='Industry is required.';
+  if(f.jur.length<2)e.jur='Select at least two jurisdictions.';
+  if(!f.data)e.data='Data categories are required.';
+  return e;
+}
+function submitAnalysis(){
+  const f=readForm();S.form=f;S.errs=validate(f);
+  if(Object.keys(S.errs).length){render();return;}
+  S.an={form:f,conflicts:analyze(f),at:new Date().toLocaleString()};
+  S.mDetail=null;log('Analysis run: '+f.name+' ('+S.an.conflicts.length+' items)');
+  S.view='matrix';S.errs={};render();
+}
+function runDemo(){
+  S.form={...DEMO_FORM};S.errs={};
+  S.an={form:{...DEMO_FORM},conflicts:analyze(DEMO_FORM),at:new Date().toLocaleString()};
+  log('Demo scenario run (DEMO data)');S.view='matrix';render();
+}
+
+function nav(){
+  $('nav').innerHTML=NAV.map(([k,l])=>`<button class="navbtn ${S.view===k?'navon':''}" onclick="go('${k}')">${l}</button>`).join('');
+}
+function go(v){S.view=v;render();window.scrollTo(0,0);}
+function render(){nav();$('main').innerHTML=VIEWS[S.view]();if(S.view==='matrix'&&S.an)mtbl();}
+
+const VIEWS={
+dash(){
+  const conf=S.an?S.an.conflicts:[];
+  const crit=conf.filter(c=>c.sev==='High').length;
+  const cnt={};S.docs.forEach(d=>cnt[d.juris]=(cnt[d.juris]||0)+d.clauses.length);
+  const max=Math.max(...Object.values(cnt),1);
+  const sevDemo={High:2,Medium:3,Low:4,Info:5};const sm=Math.max(...Object.values(sevDemo));
+  const stat=(l,v,d)=>`<div class="card"><div class="text-xs text-slate-500">${l}</div><div class="text-3xl font-bold text-slate-900">${v}</div>${d?'<div class="mt-1">'+DEMOTAG+'</div>':''}</div>`;
+  return `<h1 class="text-2xl font-bold text-white mb-1">Executive Dashboard</h1>
+  <p class="text-slate-400 text-sm mb-4">Sample statistics are labelled DEMO DATA. Live counts reflect your current session.</p>
+  <div class="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-4">
+   ${stat('Legal documents indexed',S.docs.length,false)}
+   ${stat('Legal clauses retrieved',ALL().length,false)}
+   ${stat('Analyses performed',12+(S.an?1:0),true)}
+   ${stat('Potential conflicts detected',7+conf.length,true)}
+   ${stat('Critical compliance issues',2+crit,true)}
+  </div>
+  <div class="grid md:grid-cols-2 gap-4">
+   <div class="card"><div class="flex justify-between mb-3"><b>Jurisdiction comparison</b>${DEMOTAG}</div>
+    ${Object.entries(cnt).map(([k,v])=>`<div class="mb-3 text-sm"><div>${esc(k)} — ${v} clauses</div><div class="bg-slate-200 rounded h-3"><div class="bg-blue-600 h-3 rounded" style="width:${v/max*100}%"></div></div></div>`).join('')}
+   </div>
+   <div class="card"><div class="flex justify-between mb-3"><b>Conflict severity</b>${DEMOTAG}</div>
+    ${Object.entries(sevDemo).map(([k,v])=>`<div class="mb-3 text-sm"><div>${k} — ${v}</div><div class="bg-slate-200 rounded h-3"><div class="bg-[#0b1530] h-3 rounded" style="width:${v/sm*100}%"></div></div></div>`).join('')}
+    ${S.an?`<div class="text-xs text-slate-500 mt-2">Current analysis: ${conf.length} items (see Conflict Intelligence Matrix).</div>`:''}
+   </div>
+  </div>
+  <div class="card"><div class="flex justify-between mb-3"><b>Recent analysis activity</b>${DEMOTAG}</div>
+   <ul class="text-sm space-y-1">
+    ${S.log.map(l=>`<li>${esc(l)}</li>`).join('')}
+    <li class="text-slate-500">DEMO: Analysis run — Fictional Payments Ledger (3 jurisdictions)</li>
+    <li class="text-slate-500">DEMO: Amendment re-evaluation — DEMO-B §8.1</li>
+   </ul></div>
+  <div class="card"><div class="mb-2">${S.an?'':'No live analysis yet. '}</div>
+   <button class="btn" onclick="runDemo()">Run guided demo scenario</button>
+   <button class="btn2 ml-2" onclick="go('new')">New regulatory analysis</button></div>
+  <p class="text-xs text-slate-400">${DISC}</p>`;
+},
+
+new(){
+  const f=S.form,e=S.errs,sel=j=>(f.jur||[]).includes(j)?'checked':'';
+  const err=k=>e[k]?`<div class="err">${e[k]}</div>`:'';
+  return `<h1 class="text-2xl font-bold text-white mb-4">New Regulatory Analysis</h1>
+  <div class="card">
+   <div class="flex flex-wrap gap-2 mb-4"><button class="btn2" onclick="S.form={...DEMO_FORM};S.errs={};render()">Load demo scenario</button><button class="btn2" onclick="S.form={};S.errs={};render()">Clear</button></div>
+   <div class="grid md:grid-cols-2 gap-4">
+    <div><label class="lbl">Product feature name</label><input id="f-name" class="in" value="${esc(f.name)}">${err('name')}</div>
+    <div><label class="lbl">Industry</label><input id="f-ind" class="in" value="${esc(f.ind)}">${err('ind')}</div>
+    <div class="md:col-span-2"><label class="lbl">Product description</label><textarea id="f-desc" rows="3" class="in">${esc(f.desc)}</textarea>${err('desc')}</div>
+    <div><label class="lbl">Jurisdictions (select at least two)</label>
+      <label class="text-sm block"><input type="checkbox" class="jur" value="A" ${sel('A')}> Jurisdiction Alpha (DEMO)</label>
+      <label class="text-sm block"><input type="checkbox" class="jur" value="B" ${sel('B')}> Jurisdiction Beta (DEMO)</label>
+      <label class="text-sm block"><input type="checkbox" class="jur" value="G" ${sel('G')}> Jurisdiction Gamma (DEMO)</label>${err('jur')}</div>
+    <div><label class="lbl">Data categories</label><input id="f-data" class="in" value="${esc(f.data)}" placeholder="e.g. account data, logs">${err('data')}</div>
+    <div><label class="lbl">Data processing activities</label><input id="f-proc" class="in" value="${esc(f.proc)}"></div>
+    <div><label class="lbl">Cross-border transfers</label><select id="f-cross" class="in"><option value="">Select</option><option value="yes" ${f.cross==='yes'?'selected':''}>Yes</option><option value="no" ${f.cross==='no'?'selected':''}>No</option></select></div>
+    <div><label class="lbl">Third-party access requirements</label><select id="f-third" class="in"><option value="">Select</option><option value="yes" ${f.third==='yes'?'selected':''}>Yes</option><option value="no" ${f.third==='no'?'selected':''}>No</option></select></div>
+   </div>
+   <div class="mt-4"><button class="btn" onclick="submitAnalysis()">Run analysis (demo rules)</button></div>
+  </div>
+  <p class="text-xs text-slate-500">Analysis uses hypothetical DEMO clauses and simple local rules. It is not an AI model and does not verify law.</p>`;
+},
+
+kb(){
+  const kmsg=S.kmsg?`<div class="text-sm text-amber-700 mb-2">${esc(S.kmsg)}</div>`:'';
+  const d=S.docs.find(x=>x.id===S.kDoc);
+  return `<h1 class="text-2xl font-bold text-white mb-4">Legal Knowledge Base</h1>
+  <div class="card">
+   <label class="lbl">Upload a PDF or TXT file (PDF text is extracted in your browser; scanned PDFs are not supported)</label>
+   <input type="file" accept=".txt,.pdf" onchange="upl(this)" class="text-sm">${kmsg}
+   <p class="text-xs text-slate-500 mt-2">Uploaded text is marked UNVERIFIED USER UPLOAD and is split into paragraphs. Clause references are generated by position, not taken from any legal source.</p>
+  </div>
+  <div class="card">
+   <label class="lbl">Search all clauses</label>
+   <input class="in mb-3" placeholder="e.g. erasure, localisation, audit" value="${esc(S.kq)}" oninput="S.kq=this.value;kbRes()">
+   <div id="kbres">${kbRes_html()}</div>
+  </div>
+  <div class="card"><b>Documents</b>
+   <div class="mt-2 space-y-2">${S.docs.map(x=>`<div class="border rounded-lg p-3 flex flex-wrap justify-between gap-2"><div><div class="font-semibold text-sm">${esc(x.name)}</div><div class="text-xs text-slate-500">${esc(x.juris)} · ${x.clauses.length} clauses</div></div><div class="flex gap-2 items-center">${x.id.startsWith('DEMO')?HYP:'<span class="tag">UNVERIFIED USER UPLOAD</span>'}<button class="btn2" onclick="S.kDoc='${x.id}';S.kSel=null;render()">Open</button></div></div>`).join('')}</div>
+  </div>
+  ${d?`<div class="card"><b>${esc(d.name)}</b><div class="text-xs text-slate-500 mb-2">Jurisdiction metadata: ${esc(d.juris)}</div>
+   ${d.clauses.map(c=>`<div class="border-b py-2 text-sm"><button class="text-blue-700 font-semibold" onclick="S.kSel='${c.ref}';render()">${esc(c.ref)}</button> <span class="text-xs text-slate-400">${esc(c.topic||'')}</span></div>`).join('')}</div>`:''}
+  ${S.kSel?evidence(S.kSel):''}`;
+},
+
+agents(){
+  const done=!!S.an;
+  const st=[
+   ['Agent 1 — Legal Research Intelligence','Retrieves legal clauses and source references.',done?'Retrieved '+ALL().length+' clauses':'Waiting for analysis'],
+   ['Agent 2 — Jurisdiction Analyst','Compares obligations across jurisdictions.',done?'Compared '+(S.an.form.jur.length)+' jurisdictions':'Waiting for analysis'],
+   ['Agent 3 — Regulatory Conflict Detector','Checks whether obligations are genuinely incompatible.',done?S.an.conflicts.length+' items; '+S.an.conflicts.filter(c=>c.status==='UNVERIFIED').length+' flagged for legal review':'Waiting for analysis'],
+   ['Agent 4 — Compliance Solution Architect','Proposes technically feasible compliance architectures.',done?'Architecture draft ready':'Waiting for analysis']];
+  return `<h1 class="text-2xl font-bold text-white mb-2">AI Agent Workspace</h1>
+  <p class="text-slate-400 text-sm mb-4">These four roles run as sequential workflow stages inside this page. They are simulated demo stages, not independently running AI agents.</p>
+  <div class="grid md:grid-cols-2 gap-4">${st.map(([n,d,r])=>`<div class="card"><div class="flex justify-between items-start"><b>${n}</b><span class="tag">DEMO SIMULATION</span></div><p class="text-sm text-slate-600 mt-2">${d}</p><p class="text-sm mt-2"><b>Status:</b> ${r}</p></div>`).join('')}</div>
+  ${done?'':'<div class="card"><button class="btn" onclick="runDemo()">Run demo scenario to populate stages</button></div>'}`;
+},
+
+matrix(){
+  if(!S.an) return `<h1 class="text-2xl font-bold text-white mb-4">Conflict Intelligence Matrix</h1><div class="card"><p class="mb-3">No analysis yet.</p><button class="btn" onclick="runDemo()">Run guided demo scenario</button> <button class="btn2" onclick="go('new')">New analysis</button></div>`;
+  const d=S.an.conflicts.find(c=>c.id===S.mDetail);
+  return `<h1 class="text-2xl font-bold text-white mb-4">Conflict Intelligence Matrix</h1>
+  <div class="card">
+   <div class="text-xs font-bold text-amber-800 bg-amber-100 rounded p-2 mb-3">INSUFFICIENT LEGAL EVIDENCE — DEMO ANALYSIS ONLY.</div>
+   <div class="flex flex-wrap gap-2 mb-3 items-center">
+    <input class="in md:w-64" placeholder="Search ID, clause, text" value="${esc(S.mq)}" oninput="S.mq=this.value;mtbl()">
+    <select class="in md:w-40" onchange="S.mJur=this.value;mtbl()"><option value="all">All jurisdictions</option><option>Alpha</option><option>Beta</option><option>Gamma</option></select>
+    <select class="in md:w-40" onchange="S.mSev=this.value;mtbl()"><option value="all">All severities</option>${['High','Medium','Low','Info'].map(s=>`<option ${S.mSev===s?'selected':''}>${s}</option>`).join('')}</select>
+    <select class="in md:w-40" onchange="S.mSort=this.value;mtbl()"><option value="severity" ${S.mSort==='severity'?'selected':''}>Sort: severity</option><option value="id" ${S.mSort==='id'?'selected':''}>Sort: ID</option></select>
+    <button class="btn2" onclick="exportCSV()">Export CSV</button>
+   </div>
+   <div class="overflow-x-auto"><table class="w-full min-w-[720px]"><thead><tr><th>ID</th><th>Jurisdictions</th><th>Clause refs</th><th>Conflict type</th><th>Severity</th><th>Status</th><th></th></tr></thead><tbody id="mtbl"></tbody></table></div>
+   <div id="csvbox"></div>
+  </div>
+  ${d?detail(d):''}
+  <p class="text-xs text-slate-500">Ordinary regulatory differences are listed as NOT A CONFLICT. A direct conflict requires evidence of incompatible obligations; none is legally verified in this demo.</p>`;
+},
+
+arch(){
+  if(!S.an) return `<h1 class="text-2xl font-bold text-white mb-4">Compliance Architecture</h1><div class="card"><p>Run an analysis first to generate a specification.</p><button class="btn mt-2" onclick="runDemo()">Run demo scenario</button></div>`;
+  const a=S.an,c=a.conflicts.filter(x=>x.status==='UNVERIFIED');
+  return `<h1 class="text-2xl font-bold text-white mb-4">Compliance Architecture</h1>
+  <div class="card text-sm space-y-3">
+   <div class="flex justify-between">${HYP}<span class="text-xs text-slate-500">Draft for engineering review. Not legal advice.</span></div>
+   <h3 class="font-bold">1. Problem description</h3><p>${esc(a.form.desc)}</p>
+   <h3 class="font-bold">2. Applicable obligations</h3><ul class="list-none space-y-1">${a.conflicts.map(x=>`<li>${x.id}: ${x.refs.join(' / ')} — ${esc(x.type)}</li>`).join('')}</ul>
+   <h3 class="font-bold">3. Proposed architecture</h3><p>${archText(a)}</p>
+   <h3 class="font-bold">4. Data flow</h3><p>Records remain in the regional store. Audit requests pass through the gateway, are authenticated, scoped to a named log set, and return results without copying the underlying store.</p>
+   <h3 class="font-bold">5. Security controls</h3><p>Role-based access; time-limited auditor credentials; MFA for auditors; network allow-listing.</p>
+   <h3 class="font-bold">6. Data localisation</h3><p>Storage pinned to the Alpha region with infrastructure policy checks in CI.</p>
+   <h3 class="font-bold">7. Encryption</h3><p>Encryption at rest with keys held in Alpha; TLS 1.2+ in transit.</p>
+   <h3 class="font-bold">8. Access control</h3><p>Least privilege; every auditor query is scoped and recorded.</p>
+   <h3 class="font-bold">9. Audit mechanisms</h3><p>Immutable access logs including requester, purpose, scope, and authorisation reference where DEMO-A §4.5 applies.</p>
+   <h3 class="font-bold">10. Data minimisation</h3><p>Collect only what the stated purpose requires (see DEMO-B §6.2). Auditors receive log extracts, not raw account data, where possible.</p>
+   <h3 class="font-bold">11. Remaining risks</h3><ul class="list-disc pl-5">${c.map(x=>`<li>${x.id}: ${esc(x.ev)}</li>`).join('')}<li>Erasure (DEMO-A §9.1; DEMO-B §8.1) and breach notification (DEMO-A §9.3; DEMO-B §8.4) duties must be preserved in every architecture variant.</li></ul>
+  </div>`;
+},
+
+sim(){
+  const s=S.sim,clauses=ALL();
+  const cur=clauses.find(c=>c.ref===s.ref)||clauses[0];
+  const res=S.simRes;
+  return `<h1 class="text-2xl font-bold text-white mb-4">Amendment Simulator</h1>
+  <div class="card">
+   <div class="flex justify-between mb-3">${HYP}</div>
+   <label class="lbl">Select clause</label>
+   <select class="in mb-3" onchange="S.sim.ref=this.value;S.simRes=null;render()">${clauses.map(c=>`<option value="${esc(c.ref)}" ${c.ref===cur.ref?'selected':''}>${esc(c.ref)} (${esc(c.docName)})</option>`).join('')}</select>
+   <label class="lbl">Hypothetical amendment text</label>
+   <textarea id="sim-new" rows="3" class="in mb-3">${esc(s.text)}</textarea>
+   <button class="btn" onclick="reeval()">Run re-evaluation</button>
+  </div>
+  ${res?simRes(res,cur):''}`;
+},
+
+rep(){
+  if(!S.an) return `<h1 class="text-2xl font-bold text-white mb-4">Compliance Reports</h1><div class="card"><p>Run an analysis first to generate the report.</p><button class="btn mt-2" onclick="runDemo()">Run demo scenario</button></div>`;
+  const a=S.an;
+  const ev=a.conflicts.flatMap(c=>c.refs).filter((v,i,x)=>x.indexOf(v)===i);
+  return `<div class="flex justify-between items-center mb-4 noprint"><h1 class="text-2xl font-bold text-white">Compliance Reports</h1><button class="btn" onclick="window.print()">Print / Save as PDF</button></div>
+  <div class="card text-sm space-y-3">
+   <div class="text-xs text-slate-500">To save as PDF, use the artifact's Export → PDF option (browser print dialogs for the page alone). ${DEMOTAG}</div>
+   <h2 class="text-xl font-bold">LexForge AI Compliance Report</h2>
+   <p class="text-xs">${a.at}</p>
+   <h3 class="font-bold">1. Executive Summary</h3><p>${a.conflicts.length} items identified. ${a.conflicts.filter(c=>c.status==='UNVERIFIED').length} require legal review. No conflict is legally verified.</p>
+   <h3 class="font-bold">2. Product Feature Description</h3><p><b>${esc(a.form.name)}</b>: ${esc(a.form.desc)}</p>
+   <h3 class="font-bold">3. Jurisdictions Analyzed</h3><p>${a.form.jur.map(j=>({A:'Jurisdiction Alpha (DEMO)',B:'Jurisdiction Beta (DEMO)',G:'Jurisdiction Gamma (DEMO)'})[j]).join(', ')}</p>
+   <h3 class="font-bold">4. Retrieved Legal Evidence</h3><ul class="list-disc pl-5">${ev.map(r=>`<li><b>${esc(r)}</b>: "${esc(T(r))}"</li>`).join('')}</ul>
+   <h3 class="font-bold">5. Conflict Matrix</h3><table class="w-full text-xs border"><tr><th>ID</th><th>Type</th><th>Severity</th><th>Status</th></tr>${a.conflicts.map(c=>`<tr><td>${c.id}</td><td>${esc(c.type)}</td><td>${c.sev}</td><td>${c.status}</td></tr>`).join('')}</table>
+   <h3 class="font-bold">6. Technical Architecture</h3><p>See Compliance Architecture: regional storage in Alpha with an in-jurisdiction audit gateway.</p>
+   <h3 class="font-bold">7. Risk Assessment</h3><p>Primary risk is the unresolved application of Alpha's storage rule to remote audit access (C-001).</p>
+   <h3 class="font-bold">8. Amendment Impact</h3><p>${S.simRes?'Latest hypothetical re-evaluation: '+esc(S.simRes.msg):'No hypothetical amendments applied.'} ${HYP}</p>
+   <h3 class="font-bold">9. Unresolved Questions</h3><ul class="list-disc pl-5"><li>Does remote audit access constitute storage or transfer under the Alpha rule?</li><li>Which authorisation process applies to auditors?</li></ul>
+   <h3 class="font-bold">10. Recommendations</h3><ul class="list-disc pl-5"><li>Obtain formal legal review of C-001 and C-002.</li><li>Keep erasure and breach notification duties intact in all variants.</li></ul>
+   <p class="text-xs italic border-t pt-2">${DISC}</p>
+  </div>`;
+},
+
+set(){
+  return `<h1 class="text-2xl font-bold text-white mb-4">Settings</h1>
+  <div class="card text-sm space-y-3">
+   <div><b>Mode:</b> Demo (local). No backend, database, or AI API is connected. No API keys are stored in this page.</div>
+   <div><b>Uploads:</b> Session-only. Nothing is saved after you leave the page.</div>
+   <div><b>Disclaimer:</b> ${DISC}</div>
+   <button class="btn2" onclick="S.docs=JSON.parse(JSON.stringify(DOCS0));S.an=null;S.log=[];S.kSel=null;S.kDoc=null;S.simRes=null;render()">Reset demo data</button>
+  </div>`;
+}
+};
+
+function archText(a){
+  const cross=a.form.cross==='yes',third=a.form.third==='yes';
+  const j=a.form.jur.map(x=>({A:'Alpha',B:'Beta',G:'Gamma'})[x]).join(', ');
+  const parts=['Scenario: '+a.form.name+' across '+j+'.'];
+  parts.push(a.conflicts.some(c=>c.id==='C-001')?'Keep primary storage in a region that satisfies the localisation rule cited in the analysis (DEMO-A §4.2).':'No localisation conflict was flagged; a single regional store is sufficient for this draft.');
+  parts.push(cross?'Cross-border access routes through a logged, authorisation-checked gateway rather than data replication.':'No cross-border transfer was declared; keep processing within the selected jurisdictions.');
+  parts.push(third?'Third-party access is scoped, time-limited and governed by a processing contract.':'No third-party access was declared.');
+  return parts.join(' ');
+}
+function kbRes_html(){
+  const q=S.kq.trim().toLowerCase();
+  const list=ALL().filter(c=>!q||(c.ref+' '+c.text+' '+(c.topic||'')).toLowerCase().includes(q));
+  if(!list.length) return '<p class="text-sm text-slate-500">No matching clauses. Result not found in the retrieved documents: INSUFFICIENT LEGAL EVIDENCE.</p>';
+  return list.map(c=>`<div class="border-b py-2 text-sm"><button class="text-blue-700 font-semibold" onclick="S.kSel='${c.ref}';render()">${esc(c.ref)}</button> <span class="text-xs text-slate-500">${esc(c.docName)}</span><div class="text-slate-700 mt-1">${esc(c.text)}</div></div>`).join('');
+}
+function kbRes(){ $('kbres').innerHTML=kbRes_html(); }
+function evidence(ref){
+  const c=ALL().find(x=>x.ref===ref);if(!c)return '';
+  return `<div class="card"><div class="flex justify-between"><b>Source evidence</b>${c.doc.startsWith('DEMO')?HYP:'<span class="tag">UNVERIFIED USER UPLOAD</span>'}</div>
+  <p class="text-sm mt-2"><b>Reference:</b> ${esc(c.ref)} · <b>Document:</b> ${esc(c.docName)} · <b>Page:</b> ${c.page?c.page:'not available (TXT)'}</p>
+  <p class="text-xs text-slate-500 mt-2">Source text (verbatim):</p><blockquote class="border-l-4 border-blue-600 pl-3 mt-1 text-sm">${esc(c.text)}</blockquote></div>`;
+}
+function addDoc(name,clauses,kind){
+  const id='UP-'+(S.docs.length+1);
+  S.docs.push({id,name,juris:'User upload (jurisdiction not specified)',clauses});
+  S.kmsg='Uploaded '+name+' ('+kind+'): '+clauses.length+' sections/paragraphs indexed as UNVERIFIED.';
+  log('Upload indexed: '+name);render();
+}
+async function uplPdf(f){
+  if(!window.pdfjsLib){S.kmsg='PDF engine failed to load. Check network access, or upload a TXT file.';render();return;}
+  S.kmsg='Processing PDF…';render();
+  try{
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+    const clauses=[];
+    for(let p=1;p<=pdf.numPages;p++){
+      const tc=await (await pdf.getPage(p)).getTextContent();
+      const txt=tc.items.map(i=>i.str).join(' ').replace(/\s+/g,' ');
+      txt.split(/(?=\b(?:Section|Article)\s+\d)/).map(s=>s.trim()).filter(s=>s.length>20).forEach(t=>{
+        const m=t.match(/^(Section|Article)\s+[\d.]+[A-Za-z]?/);
+        clauses.push({ref:(m?m[0]:'Unnumbered text')+' (p.'+p+')',topic:'',text:t,page:p});
+      });
+    }
+    if(!clauses.length) throw new Error('no text layer');
+    addDoc(f.name,clauses,'PDF');
+  }catch(e){S.kmsg='Could not process this PDF (it may be scanned, encrypted or damaged). Nothing was added or invented.';render();}
+}
+function upl(inp){
+  const f=inp.files[0];if(!f)return;
+  if(/\.pdf$/i.test(f.name)){return uplPdf(f);}
+  if(!/\.txt$/i.test(f.name)){S.kmsg='Unsupported file type. Upload a PDF or TXT file.';render();return;}
+  const r=new FileReader();
+  r.onload=()=>{
+    const paras=String(r.result).split(/\n\s*\n|\r\n\s*\r\n/).map(p=>p.trim()).filter(p=>p.length>20);
+    if(!paras.length){S.kmsg='No readable paragraphs found in this file.';render();return;}
+    const id='UP-'+(S.docs.length+1);
+    S.docs.push({id,name:f.name,juris:'User upload (jurisdiction not specified)',clauses:paras.map((t,i)=>({ref:'UPLOAD ¶'+(i+1),topic:'',text:t}))});
+    S.kmsg='Uploaded '+f.name+': '+paras.length+' paragraphs indexed as UNVERIFIED.';log('Upload indexed: '+f.name);render();
+  };
+  r.readAsText(f);
+}
+function filt(){
+  const q=S.mq.trim().toLowerCase();
+  let r=S.an.conflicts.filter(c=>(S.mSev==='all'||c.sev===S.mSev)&&(S.mJur==='all'||c.a===S.mJur||c.b===S.mJur)&&(!q||(c.id+' '+c.refs.join(' ')+' '+c.type+' '+c.expl).toLowerCase().includes(q)));
+  if(S.mSort==='id') r=[...r].sort((a,b)=>a.id.localeCompare(b.id));
+  return r;
+}
+function mtbl(){
+  if(!$('mtbl'))return;
+  const rows=filt();
+  $('mtbl').innerHTML=rows.length?rows.map(c=>`<tr class="hover:bg-slate-50"><td class="font-mono">${c.id}</td><td>${esc(c.a)} / ${esc(c.b)}</td><td>${c.refs.map(esc).join('<br>')}</td><td>${esc(c.type)}</td><td>${c.sev}</td><td>${c.status}</td><td><button class="text-blue-700 font-semibold" onclick="S.mDetail='${c.id}';render()">View</button></td></tr>`).join(''):'<tr><td colspan="7" class="p-4 text-slate-500">No conflicts match these filters.</td></tr>';
+}
+function detail(d){
+  return `<div class="card"><div class="flex justify-between"><b>${d.id} — Evidence detail</b><span class="tag">${d.status}</span></div>
+  <div class="text-xs text-slate-500 mt-2">SOURCE TEXT (verbatim from retrieved clauses)</div>
+  ${d.refs.map(r=>`<blockquote class="border-l-4 border-slate-400 pl-3 my-1 text-sm"><b>${esc(r)}:</b> "${esc(T(r))}"</blockquote>`).join('')}
+  <div class="text-xs text-slate-500 mt-3">AI EXPLANATION (not source text)</div><p class="text-sm">${esc(d.expl)}</p>
+  <div class="text-xs text-slate-500 mt-3">EVIDENCE STATUS</div><p class="text-sm">${esc(d.ev)}</p>
+  <div class="text-xs text-slate-500 mt-3">TECHNICAL WORKAROUND (no bypass of statutory rights)</div><p class="text-sm">${esc(d.wa)}</p>
+  <button class="btn2 mt-3" onclick="S.mDetail=null;render()">Close</button></div>`;
+}
+function csvOf(rows){
+  const h=['ID','Jurisdiction A','Jurisdiction B','Clause refs','Conflict type','Explanation','Evidence','Severity','Status','Workaround'];
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  return [h.join(',')].concat(rows.map(c=>[c.id,c.a,c.b,c.refs.join('; '),c.type,c.expl,c.ev,c.sev,c.status,c.wa].map(q).join(','))).join('\n');
+}
+function exportCSV(){
+  const txt=csvOf(filt());
+  S.csvTxt=txt;
+  try{const b=new Blob([txt],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='lexforge-conflicts.csv';document.body.appendChild(a);a.click();a.remove();}catch(e){}
+  $('csvbox').innerHTML='<div class="text-xs text-slate-500 mt-3">CSV (select all and copy if download did not start):</div><textarea class="in mt-1 font-mono text-xs" rows="6" readonly onclick="this.select()">'+esc(txt)+'</textarea>';
+}
+function reeval(){
+  const txt=$('sim-new').value.trim();
+  const cur=ALL().find(c=>c.ref===S.sim.ref);
+  S.sim.text=txt;
+  if(!txt){S.simRes={blocked:false,msg:'Enter hypothetical amendment text first.',oldT:cur.text,newT:''};render();return;}
+  const isRight=cur.topic==='erasure'||cur.topic==='breach';
+  if(isRight && !/erase|erasure|notif|report|delet/i.test(txt)){
+    S.simRes={blocked:true,msg:'BLOCKED: this amendment would remove a mandatory statutory right (erasure or breach notification). The simulator will not apply it.',oldT:cur.text,newT:txt};
+  } else {
+    const relaxes=cur.topic==='localisation'&&!/exclusively/i.test(txt);
+    S.simRes={blocked:false,msg:relaxes?'Localisation rule relaxed in this hypothetical. Conflict C-001 would be re-evaluated and downgraded to Medium under demo rules. Legal review still required.':'Amendment accepted for simulation. Affected specifications are re-evaluated below.',oldT:cur.text,newT:txt,relaxes};
+  }
+  log('Hypothetical re-evaluation on '+cur.ref+(S.simRes.blocked?' (blocked)':''));
+  render();
+}
+function simRes(r,cur){
+  const affected=S.an?S.an.conflicts.filter(c=>c.refs.includes(cur.ref)):[];
+  return `<div class="card"><div class="flex justify-between mb-2"><b>Re-evaluation result</b>${HYP}</div>
+  <div class="grid md:grid-cols-2 gap-3 text-sm">
+   <div class="border rounded p-3"><div class="text-xs text-slate-500">Original text</div>${esc(r.oldT)}</div>
+   <div class="border rounded p-3 ${r.blocked?'border-red-500 bg-red-50':''}"><div class="text-xs text-slate-500">Hypothetical text</div>${esc(r.newT)||'—'}</div>
+  </div>
+  <p class="mt-3 text-sm font-semibold ${r.blocked?'text-red-700':''}">${esc(r.msg)}</p>
+  <div class="mt-3 text-sm"><b>Potential new conflicts:</b> ${cur.topic==='localisation'&&/outside|any region|elsewhere|anywhere/i.test(r.newT)?'Yes. The hypothetical permits storage outside Alpha, which may conflict with DEMO-A §4.5 and needs legal review. ':'None identified by demo rules. '}${HYP}</div>
+  <div class="mt-3 text-sm"><b>Affected specifications (current analysis):</b>
+   ${!S.an?'<p class="text-slate-500">Run an analysis to see affected specifications.</p>':affected.length?'<ul class="list-disc pl-5">'+affected.map(c=>`<li>${c.id}: before ${c.sev} → after ${r.relaxes&&c.id==='C-001'?'Medium':r.blocked?c.sev+' (unchanged)':c.sev+' (re-review)'} ${HYP}</li>`).join('')+'</ul>':'<p class="text-slate-500">No current conflict cites this clause.</p>'}
+  </div></div>`;
+}
+
+go('dash');
+</script>
+</body>
+</html>
